@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>To-Do Ledger</title>
+<style>
+  :root{
+    --paper:#f6f3ec;
+    --ink:#262420;
+    --line:#d8d2c2;
+    --accent:#c2502f;
+    --accent-soft:#e9d9ce;
+    --done:#7c8f6b;
+    --muted:#9a9486;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    min-height:100vh;
+    background:var(--paper);
+    color:var(--ink);
+    font-family: Georgia, 'Times New Roman', serif;
+    display:flex;
+    justify-content:center;
+    padding:48px 20px;
+  }
+  .ledger{
+    width:100%;
+    max-width:560px;
+  }
+  header{
+    border-bottom:2px solid var(--ink);
+    padding-bottom:16px;
+    margin-bottom:28px;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+  }
+  header h1{
+    margin:0;
+    font-size:30px;
+    letter-spacing:.01em;
+  }
+  header .date{
+    font-size:12px;
+    color:var(--muted);
+    font-style:italic;
+  }
+
+  form{
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+    background:#fff;
+    border:1px solid var(--line);
+    padding:18px;
+    margin-bottom:30px;
+  }
+  .row1{ display:flex; gap:10px; }
+  input[type=text]{
+    flex:1;
+    font-family:inherit;
+    font-size:15px;
+    padding:10px 12px;
+    border:1px solid var(--line);
+    background:var(--paper);
+    color:var(--ink);
+  }
+  input[type=text]:focus, input[type=datetime-local]:focus{
+    outline:none;
+    border-color:var(--accent);
+  }
+  .row2{ display:flex; gap:10px; align-items:center; }
+  input[type=datetime-local]{
+    font-family:inherit;
+    font-size:13px;
+    padding:8px 10px;
+    border:1px solid var(--line);
+    background:var(--paper);
+    color:var(--ink);
+    flex:1;
+  }
+  button[type=submit]{
+    font-family:inherit;
+    font-size:14px;
+    letter-spacing:.05em;
+    background:var(--accent);
+    color:#fff;
+    border:none;
+    padding:10px 18px;
+    cursor:pointer;
+    text-transform:uppercase;
+  }
+  button[type=submit]:hover{ background:#a3431f; }
+
+  .filters{
+    display:flex;
+    gap:6px;
+    margin-bottom:18px;
+    font-size:12px;
+    text-transform:uppercase;
+    letter-spacing:.08em;
+  }
+  .filters button{
+    font-family:inherit;
+    background:transparent;
+    border:1px solid var(--line);
+    padding:6px 14px;
+    cursor:pointer;
+    color:var(--muted);
+  }
+  .filters button.active{
+    background:var(--ink);
+    color:var(--paper);
+    border-color:var(--ink);
+  }
+
+  ul{ list-style:none; margin:0; padding:0; }
+  li{
+    display:flex;
+    align-items:flex-start;
+    gap:12px;
+    padding:14px 4px;
+    border-bottom:1px solid var(--line);
+  }
+  li.overdue .task-title{ color:var(--accent); }
+  .check{
+    width:20px; height:20px;
+    border:1.5px solid var(--ink);
+    border-radius:50%;
+    flex-shrink:0;
+    margin-top:2px;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:12px;
+    transition:background .15s;
+  }
+  li.done .check{ background:var(--done); border-color:var(--done); color:#fff; }
+  .body{ flex:1; min-width:0; }
+  .task-title{
+    font-size:16px;
+    word-break:break-word;
+  }
+  li.done .task-title{ text-decoration:line-through; color:var(--muted); }
+  .meta{
+    font-size:11px;
+    color:var(--muted);
+    margin-top:3px;
+    font-style:italic;
+  }
+  .task-title[contenteditable=true]{
+    outline:none;
+    border-bottom:1px dashed var(--accent);
+  }
+  .actions{ display:flex; gap:8px; flex-shrink:0; }
+  .actions button{
+    background:none;
+    border:none;
+    cursor:pointer;
+    color:var(--muted);
+    font-size:13px;
+    font-family:inherit;
+    text-decoration:underline;
+    padding:0;
+  }
+  .actions button:hover{ color:var(--accent); }
+
+  .empty{
+    text-align:center;
+    color:var(--muted);
+    font-style:italic;
+    padding:40px 0;
+  }
+
+  footer{
+    margin-top:18px;
+    font-size:12px;
+    color:var(--muted);
+    text-align:right;
+  }
+</style>
+</head>
+<body>
+
+<div class="ledger">
+  <header>
+    <h1>To-Do Ledger</h1>
+    <span class="date" id="today"></span>
+  </header>
+
+  <form id="addForm">
+    <div class="row1">
+      <input type="text" id="taskInput" placeholder="What needs doing?" required>
+      <button type="submit">Add</button>
+    </div>
+    <div class="row2">
+      <input type="datetime-local" id="dueInput">
+    </div>
+  </form>
+
+  <div class="filters">
+    <button data-filter="all" class="active">All</button>
+    <button data-filter="active">Active</button>
+    <button data-filter="done">Completed</button>
+  </div>
+
+  <ul id="list"></ul>
+  <div class="empty" id="emptyMsg" style="display:none;">Nothing here. Add a task above.</div>
+
+  <footer id="counter"></footer>
+</div>
+
+<script>
+  let tasks = [];
+  let filter = 'all';
+  let idCounter = 1;
+
+  const form = document.getElementById('addForm');
+  const taskInput = document.getElementById('taskInput');
+  const dueInput = document.getElementById('dueInput');
+  const list = document.getElementById('list');
+  const emptyMsg = document.getElementById('emptyMsg');
+  const counter = document.getElementById('counter');
+  const filterBtns = document.querySelectorAll('.filters button');
+
+  document.getElementById('today').textContent = new Date().toLocaleDateString(undefined, {
+    weekday:'long', year:'numeric', month:'long', day:'numeric'
+  });
+
+  function fmtDue(iso){
+    if(!iso) return null;
+    const d = new Date(iso);
+    return d.toLocaleString(undefined, { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
+  }
+
+  function isOverdue(task){
+    if(!task.due || task.done) return false;
+    return new Date(task.due).getTime() < Date.now();
+  }
+
+  function render(){
+    let visible = tasks;
+    if(filter === 'active') visible = tasks.filter(t => !t.done);
+    if(filter === 'done') visible = tasks.filter(t => t.done);
+
+    list.innerHTML = '';
+    emptyMsg.style.display = visible.length === 0 ? 'block' : 'none';
+
+    visible.forEach(task => {
+      const li = document.createElement('li');
+      li.className = (task.done ? 'done ' : '') + (isOverdue(task) ? 'overdue' : '');
+      li.dataset.id = task.id;
+
+      const due = fmtDue(task.due);
+      li.innerHTML = `
+        <div class="check">${task.done ? '✓' : ''}</div>
+        <div class="body">
+          <div class="task-title" contenteditable="false" spellcheck="false">${escapeHtml(task.title)}</div>
+          ${due ? `<div class="meta">${isOverdue(task) ? 'Overdue · ' : 'Due '}${due}</div>` : ''}
+        </div>
+        <div class="actions">
+          <button class="editBtn">Edit</button>
+          <button class="delBtn">Delete</button>
+        </div>
+      `;
+      list.appendChild(li);
+    });
+
+    const remaining = tasks.filter(t => !t.done).length;
+    counter.textContent = tasks.length === 0 ? '' : `${remaining} of ${tasks.length} remaining`;
+  }
+
+  function escapeHtml(str){
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const title = taskInput.value.trim();
+    if(!title) return;
+    tasks.push({ id: idCounter++, title, due: dueInput.value || null, done: false });
+    taskInput.value = '';
+    dueInput.value = '';
+    render();
+  });
+
+  list.addEventListener('click', e => {
+    const li = e.target.closest('li');
+    if(!li) return;
+    const id = Number(li.dataset.id);
+    const task = tasks.find(t => t.id === id);
+
+    if(e.target.classList.contains('check')){
+      task.done = !task.done;
+      render();
+    }
+    if(e.target.classList.contains('delBtn')){
+      tasks = tasks.filter(t => t.id !== id);
+      render();
+    }
+    if(e.target.classList.contains('editBtn')){
+      const titleEl = li.querySelector('.task-title');
+      const editing = titleEl.getAttribute('contenteditable') === 'true';
+      if(!editing){
+        titleEl.setAttribute('contenteditable', 'true');
+        titleEl.focus();
+        document.execCommand('selectAll', false, null);
+        e.target.textContent = 'Save';
+      } else {
+        task.title = titleEl.textContent.trim() || task.title;
+        titleEl.setAttribute('contenteditable', 'false');
+        render();
+      }
+    }
+  });
+
+  filterBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      filterBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      filter = btn.dataset.filter;
+      render();
+    });
+  });
+
+  render();
+</script>
+</body>
+</html>
